@@ -10,9 +10,10 @@ function localStorageOrNull() {
 }
 
 (function start() {
-  // Set only by dev/harness.html, which runs the panel against fake data.
-  const fake = window.__dogBackfillFakeApi;
-  if (!fake && location.host !== 'connect.garmin.com') {
+  const onGarmin = location.origin === 'https://connect.garmin.com';
+  // Set only by dev/harness.html, which runs the panel against fake data; never honoured on Garmin.
+  const fake = onGarmin ? null : window.__dogBackfillFakeApi;
+  if (!fake && !onGarmin) {
     alert('Open https://connect.garmin.com/app/activities first, then click the bookmark again.');
     return;
   }
