@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Garmin Dog Backfill</title>
+<meta name="description" content="Add a dog to many past Garmin Connect activities at once.">
+<style>
+:root { --bg: #fbfbfc; --fg: #1d1d1f; --muted: #5f5f66; --line: #dcdce1; --card: #fff; --accent: #0a6cff; --accent-fg: #fff; --code: #f1f1f4; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg: #161719; --fg: #ececf0; --muted: #a0a0a8; --line: #33343a; --card: #1e1f22; --accent: #4c94ff; --accent-fg: #fff; --code: #26272b; }
+}
+:root[data-theme="dark"] { --bg: #161719; --fg: #ececf0; --muted: #a0a0a8; --line: #33343a; --card: #1e1f22; --accent: #4c94ff; --accent-fg: #fff; --code: #26272b; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 720px; margin: 0 auto; padding: 40px 16px 64px; }
+h1 { font-size: 28px; line-height: 1.2; margin: 0 0 8px; }
+h2 { font-size: 19px; margin: 36px 0 8px; }
+p, li { color: var(--fg); }
+.lede { color: var(--muted); margin: 0 0 28px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+.drag { display: inline-block; padding: 10px 18px; border-radius: 999px; background: var(--accent); color: var(--accent-fg); font-weight: 600; text-decoration: none; cursor: grab; }
+.hint { color: var(--muted); font-size: 14px; margin: 10px 0 0; }
+ol, ul { padding-left: 22px; }
+li { margin: 4px 0; }
+a { color: var(--accent); }
+code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: 0.92em; }
+footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Add a dog to past Garmin Connect activities</h1>
+<p class="lede">Garmin Connect lets you add a dog to an activity, but only one activity at a time. This adds one of your dogs to as many past activities as you pick, in one go.</p>
+
+<div class="card">
+  <a class="drag" href="{{BOOKMARKLET}}" onclick="event.preventDefault(); alert('Drag this button to your bookmarks bar instead of clicking it here.');">🐕 Add a dog</a>
+  <p class="hint">Drag the button to your browser's bookmarks bar. If the bar is hidden, press Ctrl+Shift+B (⌘+Shift+B on a Mac).</p>
+</div>
+
+<h2>How to use it</h2>
+<ol>
+  <li>Add your dog to at least one activity in Garmin Connect first, so the dog has a profile.</li>
+  <li>Open <a href="https://connect.garmin.com/app/activities">connect.garmin.com/app/activities</a> and log in.</li>
+  <li>Click the <strong>🐕 Add a dog</strong> bookmark. A panel opens on top of the page.</li>
+  <li>Pick the dog, narrow the list with the filters (name, type, dates) or tick activities by hand. Shift-click ticks a range.</li>
+  <li>Click <strong>Add … to N</strong>. It saves about one activity a second and shows its progress.</li>
+</ol>
+
+<h2>Prefer a userscript?</h2>
+<p>If you use <a href="https://www.tampermonkey.net/">Tampermonkey</a> or <a href="https://violentmonkey.github.io/">Violentmonkey</a>, install <a href="garmin-dog-backfill.user.js">garmin-dog-backfill.user.js</a> instead. It puts a <strong>🐕 Add dog</strong> button in the corner of every Garmin Connect page, and updates itself.</p>
+
+<h2>What it changes</h2>
+<ul>
+  <li>Only the dog list on the activities you tick. Dogs already on an activity stay there.</li>
+  <li>Garmin marks the activity as edited and updates its "last updated" time, the same as editing it by hand.</li>
+  <li>After each save it reads the activity back to check the dog stuck, and stops at the first problem.</li>
+  <li><strong>Undo</strong> removes the dog from the activities in the last batch. The record of that batch is kept in your browser, so undo still works after a reload. <strong>Download record</strong> saves the list as a file.</li>
+</ul>
+
+<h2>Privacy</h2>
+<p>It runs inside your own logged-in Garmin Connect tab and talks only to Garmin. It never asks for your password and sends nothing anywhere else. The whole script is in the bookmark; nothing is loaded from this site when you click it.</p>
+
+<h2>Small print</h2>
+<p>This is an unofficial tool, not made or endorsed by Garmin. It uses the same internal endpoints as the Garmin Connect website, which are undocumented and can change without notice. If Garmin changes them, it will stop with an error rather than guess.</p>
+
+<footer>
+  Version {{VERSION}} · <a href="https://github.com/AkshayRao27/garmin-dog-backfill">Source on GitHub</a> · MIT licence<br>
+  🤖 Generated with <a href="https://claude.com/claude-code">Claude Code</a>
+</footer>
+</main>
+</body>
+</html>
