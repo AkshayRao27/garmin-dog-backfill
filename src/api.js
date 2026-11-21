@@ -1,0 +1,76 @@
+// Same-origin calls to Garmin Connect's own web API, using the page's session.
+// These endpoints are undocumented; the request shapes were measured from the web app.
+
+export class ApiError extends Error {
+  constructor(kind, status, message) {
+    super(message || `${kind} (HTTP ${status})`);
+    this.name = 'ApiError';
+    this.kind = kind; // 'auth' | 'rateLimit' | 'http' | 'notJson'
+    this.status = status;
+  }
+}
+
+export function getCsrfToken(doc) {
+  const meta = doc.querySelector('meta[name="csrf-token"]');
+  return meta && meta.content ? meta.content : null;
+}
+
+const PAGE = 100;
+
+function errorFor(status) {
+  if (status === 401 || status === 403) return new ApiError('auth', status);
+  if (status === 429) return new ApiError('rateLimit', status);
+  return new ApiError('http', status);
+}
+
+export function createApi({ fetch, csrfToken }) {
+  const headers = () => ({
+    'Accept': 'application/json',
+    'Content-Type': 'application/json',
+    'connect-csrf-token': csrfToken,
+    'X-Requested-With': 'XMLHttpRequest',
+  });
+
+  async function request(url, init = {}) {
+    const res = await fetch(url, { credentials: 'same-origin', ...init, headers: { ...headers(), ...init.headers } });
+    if (!res.ok) throw errorFor(res.status);
+    return res;
+  }
+
+  // An expired session can answer 200 with the HTML login page instead of JSON.
+  async function json(url, init) {
+    const res = await request(url, init);
+    const type = res.headers.get('content-type') || '';
+    if (!type.includes('json')) throw new ApiError('notJson', res.status);
+    return res.json();
+  }
+
+  return {
+    async listActivities(onPage) {
+      const all = [];
+      for (let start = 0; ; start += PAGE) {
+        const page = await json(`/gc-api/activitylist-service/activities/search/activities?start=${start}&limit=${PAGE}`);
+        all.push(...page);
+        if (onPage) onPage(all.length);
+        if (page.length < PAGE) return all;
+      }
+    },
+
+    getActivity(id) {
+      return json(`/gc-api/activity-service/activity/${id}`);
+    },
+
+    // A plain POST is refused (405); the web app tunnels PUT through this header.
+    async setDogs(id, dogProfileIds) {
+      await request(`/gc-api/activity-service/activity/${id}`, {
+        method: 'POST',
+        headers: { 'X-HTTP-Method-Override': 'PUT' },
+        body: JSON.stringify({ activityId: id, metadataDTO: { hasDog: dogProfileIds.length > 0, dogProfileIds } }),
+      });
+    },
+
+    async listDogs() {
+      throw new ApiError('http', 0, 'Dog profile lookup not implemented yet');
+    },
+  };
+}
