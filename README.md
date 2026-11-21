@@ -41,7 +41,7 @@ If you already use [Tampermonkey](https://www.tampermonkey.net/) or [Violentmonk
 
 ## How to use it
 
-1. Add your dog to at least one activity in Garmin Connect first, so the dog has a profile.
+1. Set up your dog's profile in Garmin Connect first, if you haven't already.
 2. Open [connect.garmin.com/app/activities](https://connect.garmin.com/app/activities) and log in.
 3. Click the bookmark (or the button, with the userscript). A panel opens on top of the page and loads your activities.
 4. Pick the dog. Narrow the list with **Name contains**, **Type**, **From** and **To**, then press **Find activities**. **Skip activities that already have this dog** is on by default.

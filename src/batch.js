@@ -1,12 +1,13 @@
 import { mergeDogs, removeDog } from './logic.js';
 
-// Garmin reports an activity with no dog as dogProfileIds: null (hasDog null).
-// Any other shape without a list is unknown, and writing over it could drop a dog.
+// Garmin omits hasDog and dogProfileIds on an activity that has never had a dog,
+// and leaves hasDog false after the last dog is removed. Any other shape without a
+// list is unknown, and writing over it could drop a dog.
 async function readDogs(api, id) {
   const md = (await api.getActivity(id))?.metadataDTO;
   if (md && Array.isArray(md.dogProfileIds)) return md.dogProfileIds;
   if (md && md.dogProfileIds == null && md.hasDog !== true) return [];
-  throw new Error('Garmin returned this activity in an unexpected shape, so it was left alone');
+  throw new Error('Garmin returned this activity in an unexpected shape, so it was left alone.');
 }
 
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -30,9 +31,11 @@ async function run({ api, items, dogId, wanted, nextIds, failMessage, delayMs = 
       } else {
         if (wrote) await sleep(delayMs);
         wrote = true;
-        await api.setDogs(row.id, nextIds(live));
+        const sent = nextIds(live);
+        await api.setDogs(row.id, sent);
         const after = await readDogs(api, row.id);
         if (!wanted(after)) throw new Error(failMessage);
+        if (!sent.every((id) => after.includes(id))) throw new Error('Saved, but Garmin dropped another dog from this activity. Check it in Garmin Connect.');
         result.added.push(row.id);
       }
     } catch (error) {
@@ -51,7 +54,7 @@ export function runBatch({ rows, dogId, ...opts }) {
     dogId,
     wanted: (ids) => ids.includes(dogId),
     nextIds: (live) => mergeDogs(live, dogId),
-    failMessage: 'Saved, but Garmin did not keep the dog on this activity',
+    failMessage: 'Saved, but Garmin did not keep the dog on this activity.',
   });
 }
 
@@ -63,6 +66,6 @@ export function undoBatch({ ids, dogId, ...opts }) {
     dogId,
     wanted: (list) => !list.includes(dogId),
     nextIds: (live) => removeDog(live, dogId).dogProfileIds,
-    failMessage: 'Saved, but Garmin still shows the dog on this activity',
+    failMessage: 'Saved, but Garmin still shows the dog on this activity.',
   });
 }

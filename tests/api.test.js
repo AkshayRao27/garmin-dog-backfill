@@ -99,7 +99,7 @@ test('listDogs reads active pets and keeps only dogs', async () => {
     { id: 1003, name: 'Tom', nickname: null, species: 'cat', status: 'active' },
   ] }]);
   const api = createApi({ fetch, csrfToken: 'tok' });
-  assert.deepEqual(await api.listDogs(), [{ id: 1001, name: 'Biscuit' }, { id: 1002, name: 'Pepper' }]);
+  assert.deepEqual(await api.listDogs(), [{ id: 1001, name: 'Biscuit', nickname: null }, { id: 1002, name: 'Pepper', nickname: 'Pep' }]);
   assert.equal(calls[0][0], '/gcx-api/family-api/profile-service/profile/pets?status=active');
   assert.equal(calls[0][1].method ?? 'GET', 'GET');
   assert.equal(calls[0][1].headers['connect-csrf-token'], 'tok');
@@ -109,4 +109,10 @@ test('listDogs rejects an expired session like the other calls', async () => {
   const { fetch } = fakeFetch([{ status: 401, body: 'no', contentType: 'text/plain' }]);
   const api = createApi({ fetch, csrfToken: 'tok' });
   await assert.rejects(api.listDogs(), (e) => e instanceof ApiError && e.kind === 'auth');
+});
+
+test('listDogs passes nickname through for the panel to use', async () => {
+  const { fetch } = fakeFetch([{ body: [{ id: 1001, name: null, nickname: 'Bis', species: 'dog' }] }]);
+  const api = createApi({ fetch, csrfToken: 'tok' });
+  assert.deepEqual(await api.listDogs(), [{ id: 1001, name: null, nickname: 'Bis' }]);
 });

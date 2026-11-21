@@ -84,6 +84,20 @@ export function messageFor(err) {
     case 'http':
       return `Garmin returned an error (HTTP ${err.status}).`;
     default:
-      return (err && err.message) || 'Something went wrong.';
+      if (err instanceof TypeError) return "Could not reach Garmin. Reload the page, check you're still logged in, and run again.";
+      return withStop((err && err.message) || 'Something went wrong');
   }
+}
+
+const withStop = (s) => (/[.!?]$/.test(s) ? s : `${s}.`);
+
+// Garmin's own dog list wins; an empty or failed lookup falls back to dogs already on activities.
+export function pickDogs(listed, rows) {
+  if (Array.isArray(listed) && listed.length) {
+    return listed.map((d) => {
+      const name = d.name || d.nickname || `Dog ${d.id}`;
+      return { id: d.id, name, label: name };
+    });
+  }
+  return fallbackDogs(rows);
 }

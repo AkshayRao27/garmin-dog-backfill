@@ -1,11 +1,12 @@
 import {
-  toRow, matches, rangeToggle, formatDistance, formatDuration, fallbackDogs, typeLabel, messageFor,
+  toRow, matches, rangeToggle, formatDistance, formatDuration, pickDogs, typeLabel, messageFor,
 } from './logic.js';
 import { runBatch, undoBatch } from './batch.js';
 import { makeRecord, saveRecord, loadRecord, clearRecord, recordFilename } from './record.js';
 
 const CSS = `
 :host { all: initial; }
+[hidden] { display: none !important; }
 .panel { --bg: #fff; --fg: #1d1d1f; --muted: #6b6b70; --line: #d9d9de; --accent: #0a6cff; --accent-fg: #fff; --bad: #b3261e; --row: #f5f5f7;
   position: fixed; top: 64px; right: 20px; width: 760px; max-width: calc(100vw - 40px); max-height: calc(100vh - 88px);
   display: flex; flex-direction: column; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 10px;
@@ -74,7 +75,7 @@ export function mountPanel({ api, storage }) {
   const findBtn = h('button', { onclick: () => find() }, 'Find activities');
   const countEl = h('span', { className: 'muted' });
   const listEl = h('div', { className: 'list', hidden: true });
-  const applyBtn = h('button', { className: 'primary', disabled: true, onclick: () => apply() });
+  const applyBtn = h('button', { className: 'primary', disabled: true, onclick: () => apply() }, 'Add dog');
   const stopBtn = h('button', { hidden: true, onclick: () => { stopRequested = true; stopBtn.disabled = true; } }, 'Stop');
   const statusEl = h('div', { className: 'status' });
   const undoBtn = h('button', { hidden: true, onclick: () => undo() });
@@ -203,18 +204,26 @@ export function mountPanel({ api, storage }) {
     const byId = new Map(rows.map((r) => [r.id, r]));
     stopRequested = false;
     setBusy(true);
-    const res = await runBatch({
-      api, rows, dogId: dog.id, shouldStop: () => stopRequested,
-      onProgress: ({ done, total, row, added }) => {
-        status(`${done} / ${total} · ${row.name || '(untitled)'}`);
-        if (added.length && (!lastRecord || lastRecord.at !== at || lastRecord.activities.length !== added.length)) {
-          lastRecord = makeRecord({ at, dogId: dog.id, dogName: dog.name, activities: added.map((id) => byId.get(id)) });
-          saveRecord(storage, lastRecord);
-        }
-      },
-    });
+    let res;
+    try {
+      res = await runBatch({
+        api, rows, dogId: dog.id, shouldStop: () => stopRequested,
+        onProgress: ({ done, total, row, added }) => {
+          status(`${done} / ${total} · ${row.name || '(untitled)'}`);
+          if (added.length && (!lastRecord || lastRecord.at !== at || lastRecord.activities.length !== added.length)) {
+            lastRecord = makeRecord({ at, dogId: dog.id, dogName: dog.name, activities: added.map((id) => byId.get(id)) });
+            saveRecord(storage, lastRecord);
+          }
+        },
+      });
+    } catch (err) {
+      status(`Stopped: ${messageFor(err)}`, true);
+      return;
+    } finally {
+      setBusy(false);
+      showRecordButtons();
+    }
     setDogOn(res.added, dog.id, true);
-    setBusy(false);
     const tally = `${res.added.length} added, ${res.skipped.length} already had this dog.`;
     if (res.failed) {
       const r = byId.get(res.failed.id);
@@ -236,12 +245,19 @@ export function mountPanel({ api, storage }) {
     const ids = rec.activities.map((a) => a.id);
     stopRequested = false;
     setBusy(true);
-    const res = await undoBatch({
-      api, ids, dogId: rec.dogId, shouldStop: () => stopRequested,
-      onProgress: ({ done, total }) => status(`Undoing ${done} / ${total}`),
-    });
+    let res;
+    try {
+      res = await undoBatch({
+        api, ids, dogId: rec.dogId, shouldStop: () => stopRequested,
+        onProgress: ({ done, total }) => status(`Undoing ${done} / ${total}`),
+      });
+    } catch (err) {
+      status(`Undo stopped: ${messageFor(err)}`, true);
+      return;
+    } finally {
+      setBusy(false);
+    }
     setDogOn(res.added, rec.dogId, false);
-    setBusy(false);
     if (res.failed || res.stopped) {
       // Keep only what is still tagged, so a second undo finishes the job.
       const left = new Set(res.added.concat(res.skipped));
@@ -268,6 +284,7 @@ export function mountPanel({ api, storage }) {
   }
 
   async function load() {
+    showRecordButtons();
     setBusy(true);
     stopBtn.hidden = true;
     applyBtn.hidden = false;
@@ -278,13 +295,18 @@ export function mountPanel({ api, storage }) {
       activities = raw.map(toRow);
     } catch (err) {
       status(`Could not load activities: ${messageFor(err)}`, true);
+      setBusy(false);
+      form.disabled = true;
+      applyBtn.disabled = true;
       return;
     }
+    let listed = null;
     try {
-      dogs = (await api.listDogs()).map((d) => ({ ...d, label: d.name }));
+      listed = await api.listDogs();
     } catch {
-      dogs = fallbackDogs(activities);
+      // fall back to dogs already on activities
     }
+    dogs = pickDogs(listed, activities);
     setBusy(false);
     if (!dogs.length) {
       status('No dogs found. Add your dog to one activity in Garmin Connect first, then reopen this panel.', true);

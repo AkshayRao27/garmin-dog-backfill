@@ -20,7 +20,7 @@
       activityType: { typeKey: type },
       distance: i % 7 === 0 ? null : 1500 + i * 37,
       duration: i % 7 === 0 ? null : 1200 + i * 41,
-      locationName: i % 5 === 0 ? null : 'Vienna',
+      locationName: i % 5 === 0 ? null : 'Lakeside',
       dogProfileIds: dogs,
     });
   }

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   mergeDogs, removeDog, toRow, matches, rangeToggle, formatDistance, formatDuration,
-  fallbackDogs, typeLabel, messageFor,
+  fallbackDogs, typeLabel, messageFor, pickDogs,
 } from '../src/logic.js';
 
 test('mergeDogs appends without duplicates and tolerates null', () => {
@@ -20,13 +20,13 @@ test('removeDog keeps other dogs and clears hasDog when none remain', () => {
 
 const FULL = {
   activityId: 1, startTimeLocal: '2026-11-13 08:01:02', activityName: 'Dog Walking',
-  activityType: { typeKey: 'walking' }, distance: 2230, duration: 2160, locationName: 'Vienna', dogProfileIds: [3],
+  activityType: { typeKey: 'walking' }, distance: 2230, duration: 2160, locationName: 'Lakeside', dogProfileIds: [3],
 };
 
 test('toRow handles a full row and a sparse manual activity', () => {
   assert.deepEqual(toRow(FULL), {
     id: 1, date: '2026-11-13', name: 'Dog Walking', type: 'walking',
-    distanceKm: 2.23, durationSec: 2160, place: 'Vienna', dogIds: [3],
+    distanceKm: 2.23, durationSec: 2160, place: 'Lakeside', dogIds: [3],
   });
   const sparse = toRow({ activityId: 2, startTimeLocal: '2026-01-02 10:00:00', activityName: null, activityType: { typeKey: 'other' } });
   assert.deepEqual(sparse, {
@@ -90,5 +90,20 @@ test('messageFor maps error kinds to plain advice', () => {
   assert.equal(messageFor({ kind: 'rateLimit' }),
     'Garmin is limiting requests. Wait a few minutes and run again; activities that already have the dog are skipped.');
   assert.equal(messageFor({ kind: 'http', status: 500 }), 'Garmin returned an error (HTTP 500).');
-  assert.equal(messageFor(new Error('Saved, but nope')), 'Saved, but nope');
+});
+
+test('messageFor ends every message with a full stop and explains network failures', () => {
+  assert.equal(messageFor(new Error('Saved, but nope')), 'Saved, but nope.');
+  assert.equal(messageFor(new Error('Already ends.')), 'Already ends.');
+  assert.equal(messageFor(new TypeError('Failed to fetch')),
+    "Could not reach Garmin. Reload the page, check you're still logged in, and run again.");
+});
+
+test('pickDogs prefers listed dogs and falls back to dogs on activities', () => {
+  const rows = [{ dogIds: [5] }, { dogIds: [5] }];
+  assert.deepEqual(pickDogs([{ id: 1, name: 'Biscuit' }], rows), [{ id: 1, name: 'Biscuit', label: 'Biscuit' }]);
+  assert.deepEqual(pickDogs([{ id: 2, name: '', nickname: 'Pep' }], rows), [{ id: 2, name: 'Pep', label: 'Pep' }]);
+  assert.deepEqual(pickDogs([{ id: 3 }], rows), [{ id: 3, name: 'Dog 3', label: 'Dog 3' }]);
+  assert.deepEqual(pickDogs([], rows), [{ id: 5, name: 'Dog 5', label: 'Dog 5 (on 2 activities)' }]);
+  assert.deepEqual(pickDogs(null, []), []);
 });

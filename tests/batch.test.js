@@ -104,7 +104,7 @@ test('undo skips activities where the dog is already gone', async () => {
   assert.deepEqual(api.writes, [[2, []]]);
 });
 
-// Garmin returns dogProfileIds: null and hasDog: null for activities with no dog.
+// Older shape: dogProfileIds and hasDog sent as null for activities with no dog.
 // Anything else that lacks a list is an unknown shape and must not be overwritten.
 function shapeApi(reads) {
   const writes = [];
@@ -151,4 +151,38 @@ test('treats absent dog keys as no dogs', async () => {
   const r = await runBatch({ ...base, api, rows: rows(1) });
   assert.deepEqual(r.added, [1]);
   assert.deepEqual(api.writes, [[1, [7]]]);
+});
+
+test('stops on 429 without counting the activity', async () => {
+  const api = fakeApi({ 1: [], 2: [], 3: [] }, { failOnWrite: { 2: new ApiError('rateLimit', 429) } });
+  const r = await runBatch({ ...base, api, rows: rows(1, 2, 3) });
+  assert.deepEqual(r.added, [1]);
+  assert.equal(r.failed.id, 2);
+  assert.equal(r.failed.error.kind, 'rateLimit');
+});
+
+test('a login page on the verify read stops the batch without counting the activity', async () => {
+  const reads = [{ metadataDTO: {} }];
+  const api = {
+    writes: [],
+    async getActivity() { if (reads.length) return reads.shift(); throw new ApiError('notJson', 200); },
+    async setDogs(id, ids) { this.writes.push([id, ids]); },
+  };
+  const r = await runBatch({ ...base, api, rows: rows(1) });
+  assert.deepEqual(r.added, []);
+  assert.equal(r.failed.error.kind, 'notJson');
+});
+
+test('stops when Garmin drops another dog during the write', async () => {
+  const api = shapeApi([{ metadataDTO: { hasDog: true, dogProfileIds: [3] } }, { metadataDTO: { hasDog: true, dogProfileIds: [7] } }]);
+  const r = await runBatch({ ...base, api, rows: rows(1) });
+  assert.deepEqual(r.added, []);
+  assert.match(r.failed.error.message, /another dog/);
+});
+
+test('undo stops when Garmin drops a dog it should have kept', async () => {
+  const api = shapeApi([{ metadataDTO: { hasDog: true, dogProfileIds: [3, 7] } }, { metadataDTO: { hasDog: false } }]);
+  const r = await undoBatch({ ...base, api, ids: [1] });
+  assert.deepEqual(r.added, []);
+  assert.match(r.failed.error.message, /another dog/);
 });
