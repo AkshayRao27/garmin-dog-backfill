@@ -143,3 +143,12 @@ test('undo verification fails when the re-read has no metadataDTO', async () => 
   assert.equal(r.failed.id, 1);
   assert.deepEqual(r.added, []);
 });
+
+// Measured 2026-11-21: an untagged activity's metadataDTO has no hasDog or
+// dogProfileIds keys at all (absent, not null).
+test('treats absent dog keys as no dogs', async () => {
+  const api = shapeApi([{ metadataDTO: { isOriginal: true } }, { metadataDTO: { hasDog: true, dogProfileIds: [7] } }]);
+  const r = await runBatch({ ...base, api, rows: rows(1) });
+  assert.deepEqual(r.added, [1]);
+  assert.deepEqual(api.writes, [[1, [7]]]);
+});

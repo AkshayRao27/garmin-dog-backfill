@@ -75,8 +75,10 @@ export function createApi({ fetch, csrfToken }) {
       });
     },
 
+    // Dog names live in the family profile service, not in animal-service.
     async listDogs() {
-      throw new ApiError('http', 0, 'Dog profile lookup not implemented yet');
+      const pets = await json('/gcx-api/family-api/profile-service/profile/pets?status=active');
+      return pets.filter((p) => p.species === 'dog').map((p) => ({ id: p.id, name: p.name }));
     },
   };
 }
