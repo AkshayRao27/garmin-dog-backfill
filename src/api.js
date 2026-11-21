@@ -17,6 +17,12 @@ export function getCsrfToken(doc) {
 
 const PAGE = 100;
 
+// Ids come from Garmin's own list, but check anyway so nothing else can end up in the path.
+function activityPath(id) {
+  if (!Number.isSafeInteger(id) || id <= 0) throw new ApiError('http', 0, `Not an activity id: ${id}`);
+  return `/gc-api/activity-service/activity/${id}`;
+}
+
 function errorFor(status) {
   if (status === 401 || status === 403) return new ApiError('auth', status);
   if (status === 429) return new ApiError('rateLimit', status);
@@ -56,13 +62,13 @@ export function createApi({ fetch, csrfToken }) {
       }
     },
 
-    getActivity(id) {
-      return json(`/gc-api/activity-service/activity/${id}`);
+    async getActivity(id) {
+      return json(activityPath(id));
     },
 
     // A plain POST is refused (405); the web app tunnels PUT through this header.
     async setDogs(id, dogProfileIds) {
-      await request(`/gc-api/activity-service/activity/${id}`, {
+      await request(activityPath(id), {
         method: 'POST',
         headers: { 'X-HTTP-Method-Override': 'PUT' },
         body: JSON.stringify({ activityId: id, metadataDTO: { hasDog: dogProfileIds.length > 0, dogProfileIds } }),

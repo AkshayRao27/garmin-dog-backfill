@@ -1,5 +1,14 @@
 import { mergeDogs, removeDog } from './logic.js';
 
+// Garmin reports an activity with no dog as dogProfileIds: null (hasDog null).
+// Any other shape without a list is unknown, and writing over it could drop a dog.
+async function readDogs(api, id) {
+  const md = (await api.getActivity(id))?.metadataDTO;
+  if (md && Array.isArray(md.dogProfileIds)) return md.dogProfileIds;
+  if (md && md.dogProfileIds == null && md.hasDog !== true) return [];
+  throw new Error('Garmin returned this activity in an unexpected shape, so it was left alone');
+}
+
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Shared loop for adding and undoing. Each activity is re-read before writing, so
@@ -15,14 +24,14 @@ async function run({ api, items, dogId, wanted, nextIds, failMessage, delayMs = 
     }
     const row = items[i];
     try {
-      const live = (await api.getActivity(row.id)).metadataDTO?.dogProfileIds;
-      if (wanted(live || [])) {
+      const live = await readDogs(api, row.id);
+      if (wanted(live)) {
         result.skipped.push(row.id);
       } else {
         if (wrote) await sleep(delayMs);
         wrote = true;
         await api.setDogs(row.id, nextIds(live));
-        const after = (await api.getActivity(row.id)).metadataDTO?.dogProfileIds || [];
+        const after = await readDogs(api, row.id);
         if (!wanted(after)) throw new Error(failMessage);
         result.added.push(row.id);
       }
@@ -30,7 +39,7 @@ async function run({ api, items, dogId, wanted, nextIds, failMessage, delayMs = 
       result.failed = { id: row.id, error };
       break;
     }
-    onProgress({ done: i + 1, total: items.length, row });
+    onProgress({ done: i + 1, total: items.length, row, added: result.added.slice() });
   }
   return result;
 }

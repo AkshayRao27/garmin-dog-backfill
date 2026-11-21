@@ -79,6 +79,13 @@ test('reports progress for every row', async () => {
   assert.deepEqual(seen, [[1, 2, 1], [2, 2, 2]]);
 });
 
+test('progress carries the ids added so far', async () => {
+  const api = fakeApi({ 1: [], 2: [7], 3: [] });
+  const seen = [];
+  await runBatch({ ...base, api, rows: rows(1, 2, 3), onProgress: (p) => seen.push(p.added) });
+  assert.deepEqual(seen, [[1], [1], [1, 3]]);
+});
+
 test('undo removes only the batch dog and keeps others', async () => {
   const api = fakeApi({ 1: [3], 2: [] });
   const added = await runBatch({ ...base, api, rows: rows(1, 2) });
@@ -95,4 +102,44 @@ test('undo skips activities where the dog is already gone', async () => {
   const r = await undoBatch({ ...base, api, ids: [1, 2] });
   assert.deepEqual(r.skipped, [1]);
   assert.deepEqual(api.writes, [[2, []]]);
+});
+
+// Garmin returns dogProfileIds: null and hasDog: null for activities with no dog.
+// Anything else that lacks a list is an unknown shape and must not be overwritten.
+function shapeApi(reads) {
+  const writes = [];
+  return {
+    writes,
+    async getActivity() { return reads.shift(); },
+    async setDogs(id, ids) { writes.push([id, ids]); },
+  };
+}
+
+test('treats null dogProfileIds with hasDog null as no dogs', async () => {
+  const api = shapeApi([{ metadataDTO: { hasDog: null, dogProfileIds: null } }, { metadataDTO: { hasDog: true, dogProfileIds: [7] } }]);
+  const r = await runBatch({ ...base, api, rows: rows(1) });
+  assert.deepEqual(r.added, [1]);
+  assert.deepEqual(api.writes, [[1, [7]]]);
+});
+
+test('refuses to write when the activity has no metadataDTO', async () => {
+  const api = shapeApi([{ activityId: 1 }]);
+  const r = await runBatch({ ...base, api, rows: rows(1) });
+  assert.equal(r.failed.id, 1);
+  assert.match(r.failed.error.message, /unexpected/i);
+  assert.deepEqual(api.writes, []);
+});
+
+test('refuses to write when hasDog is true but the dog list is missing', async () => {
+  const api = shapeApi([{ metadataDTO: { hasDog: true, dogProfileIds: null } }]);
+  const r = await runBatch({ ...base, api, rows: rows(1) });
+  assert.equal(r.failed.id, 1);
+  assert.deepEqual(api.writes, []);
+});
+
+test('undo verification fails when the re-read has no metadataDTO', async () => {
+  const api = shapeApi([{ metadataDTO: { hasDog: true, dogProfileIds: [7] } }, {}]);
+  const r = await undoBatch({ ...base, api, ids: [1] });
+  assert.equal(r.failed.id, 1);
+  assert.deepEqual(r.added, []);
 });

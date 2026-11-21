@@ -81,3 +81,13 @@ test('getCsrfToken returns null when the meta tag is absent', () => {
   assert.equal(getCsrfToken({ querySelector: () => null }), null);
   assert.equal(getCsrfToken({ querySelector: () => ({ content: 'abc' }) }), 'abc');
 });
+
+test('activity ids must be positive safe integers', async () => {
+  const { fetch, calls } = fakeFetch([]);
+  const api = createApi({ fetch, csrfToken: 'tok' });
+  for (const bad of ['1/../../x', 0, -5, 1.5, '42', NaN]) {
+    await assert.rejects(api.getActivity(bad), (e) => e instanceof ApiError);
+    await assert.rejects(api.setDogs(bad, [7]), (e) => e instanceof ApiError);
+  }
+  assert.equal(calls.length, 0);
+});
