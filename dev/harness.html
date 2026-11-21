@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dog backfill harness</title>
+<style>body { font: 14px system-ui, sans-serif; margin: 24px; } button { font: inherit; }</style>
+</head>
+<body>
+<h1>Dog backfill harness</h1>
+<p>Fake data only. <button id="run">Run bookmarklet</button> (click twice to check it toggles)</p>
+<script src="fake-api.js"></script>
+<script>
+  document.getElementById('run').addEventListener('click', () => {
+    const s = document.createElement('script');
+    s.src = 'bundle.js?' + Date.now();
+    document.body.append(s);
+  });
+</script>
+</body>
+</html>

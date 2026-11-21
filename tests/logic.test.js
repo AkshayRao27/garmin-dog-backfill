@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   mergeDogs, removeDog, toRow, matches, rangeToggle, formatDistance, formatDuration,
+  fallbackDogs, typeLabel, messageFor,
 } from '../src/logic.js';
 
 test('mergeDogs appends without duplicates and tolerates null', () => {
@@ -66,4 +67,28 @@ test('formatters', () => {
   assert.equal(formatDuration(2160), '36m');
   assert.equal(formatDuration(3900), '1h 05m');
   assert.equal(formatDuration(null), '');
+});
+
+test('fallbackDogs lists dogs already used, most-used first', () => {
+  const rows = [{ dogIds: [5] }, { dogIds: [9, 5] }, { dogIds: [] }];
+  assert.deepEqual(fallbackDogs(rows), [
+    { id: 5, name: 'Dog 5', label: 'Dog 5 (on 2 activities)' },
+    { id: 9, name: 'Dog 9', label: 'Dog 9 (on 1 activity)' },
+  ]);
+  assert.deepEqual(fallbackDogs([]), []);
+});
+
+test('typeLabel turns Garmin type keys into words', () => {
+  assert.equal(typeLabel('stand_up_paddleboarding'), 'Stand up paddleboarding');
+  assert.equal(typeLabel(''), 'Unknown');
+});
+
+test('messageFor maps error kinds to plain advice', () => {
+  const expired = 'Your Garmin session has expired. Reload the page, log in, and run again.';
+  assert.equal(messageFor({ kind: 'auth' }), expired);
+  assert.equal(messageFor({ kind: 'notJson' }), expired);
+  assert.equal(messageFor({ kind: 'rateLimit' }),
+    'Garmin is limiting requests. Wait a few minutes and run again; activities that already have the dog are skipped.');
+  assert.equal(messageFor({ kind: 'http', status: 500 }), 'Garmin returned an error (HTTP 500).');
+  assert.equal(messageFor(new Error('Saved, but nope')), 'Saved, but nope');
 });

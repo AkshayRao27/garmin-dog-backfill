@@ -58,3 +58,32 @@ export function formatDuration(sec) {
   const m = totalMin % 60;
   return h > 0 ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m`;
 }
+
+// Used when Garmin's dog-profile lookup fails: offer the dogs already on activities.
+export function fallbackDogs(rows) {
+  const counts = new Map();
+  for (const r of rows) for (const id of r.dogIds) counts.set(id, (counts.get(id) || 0) + 1);
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([id, n]) => ({ id, name: `Dog ${id}`, label: `Dog ${id} (on ${n} ${n === 1 ? 'activity' : 'activities'})` }));
+}
+
+export function typeLabel(key) {
+  if (!key) return 'Unknown';
+  const words = key.replace(/_/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+export function messageFor(err) {
+  switch (err && err.kind) {
+    case 'auth':
+    case 'notJson':
+      return 'Your Garmin session has expired. Reload the page, log in, and run again.';
+    case 'rateLimit':
+      return 'Garmin is limiting requests. Wait a few minutes and run again; activities that already have the dog are skipped.';
+    case 'http':
+      return `Garmin returned an error (HTTP ${err.status}).`;
+    default:
+      return (err && err.message) || 'Something went wrong.';
+  }
+}
