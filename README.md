@@ -12,8 +12,6 @@ In November 2026 Garmin Connect started letting you add a dog to activities. Upd
 
 So I had this script built. It runs locally in your browser on the Garmin Connect Tab. It lets you filter and pick activities you want your dog(s) added to, and then adds the dog to all of them in one go.
 
-After I shared it, someone asked for a way to rename their past walks in bulk as well, so the same panel can now do that too.
-
 ---
 
 ## 🚩 Please read this before you proceed
@@ -54,13 +52,13 @@ If you already use [Tampermonkey](https://www.tampermonkey.net/) or [Violentmonk
 
 Renaming is find and replace on the existing name. Replace `Walk` with `Dog Walk` and "Riverside Walk" becomes "Riverside Dog Walk", so the place name Garmin put there stays.
 
-- It matches whole words only, with the capitalisation you type. `Walk` won't touch "Walking", "Walkway" or "walk".
-- Running the same rename twice changes nothing the second time, so you won't end up with "Dog Dog Walk".
-- Each ticked activity shows its new name under the old one before anything is saved. Leave the replace box empty and nothing is renamed.
+- It matches whole words only and is case sensitive. `Walk` won't touch "Walking", "Walkway" or "walk".
+- Running the same rename twice changes nothing the second time, so you ideally shouldn't end up with "Dog Dog Walk".
+- Each ticked activity shows its new name under the old one so you can verify the result before saving. Leave the replace box empty to skip renaming.
 - Garmin allows names of up to 200 characters. An activity whose new name would be longer is marked as too long and can't be ticked.
 - If you already added your dog with the tool, pick **No dog**, or keep your dog selected: activities that already have it keep their dog list as it is.
 
-For activities you record from now on, Garmin has its own setting: in Garmin Connect, open **Profile & Account → Account Settings → Display Preferences** and change **Activity Name** to **Location & Device Activity Name**.
+If you want to prefix your dog-walks with "Dog" instead of just saving them as a "Walk",  open **Profile & Account → Account Settings → Display Preferences** in Garmin Connect and change **Activity Name** to **Location & Device Activity Name**.
 
 ## Undo and the record
 
