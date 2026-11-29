@@ -33,8 +33,38 @@ export function matches(row, f) {
   if (f.type && row.type !== f.type) return false;
   if (f.from && row.date < f.from) return false;
   if (f.to && row.date > f.to) return false;
-  if (f.skipDogId != null && row.dogIds.includes(f.skipDogId)) return false;
   return true;
+}
+
+// Measured: Garmin refuses longer names with NAME_TOO_LARGE. It counts like String.length.
+export const MAX_NAME_LENGTH = 200;
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Whole-word, case-sensitive find-and-replace. A word is letters and digits in any script.
+export function renamed(name, find, rawReplace) {
+  if (!find || !name) return name;
+  // Tidy the replacement the same way as the result, or the guard below can't find it next time.
+  const replace = rawReplace.replace(/ {2,}/g, ' ').trim();
+  const word = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(find)}(?![\\p{L}\\p{N}])`, 'gu');
+  // Protect text that already reads as the replacement, so a second run changes nothing.
+  const parts = replace.includes(find) ? name.split(replace) : [name];
+  const out = parts.map((p) => p.replace(word, () => replace)).join(replace);
+  if (out === name) return name;
+  const tidy = out.replace(/ {2,}/g, ' ').trim();
+  return tidy === '' ? name : tidy;
+}
+
+// What one activity would need for the chosen dog and rename.
+export function planRow(row, { dogId, find, replace }) {
+  const addDog = dogId != null && !row.dogIds.includes(dogId);
+  const next = renamed(row.name, find, replace);
+  const newName = next === row.name ? null : next;
+  return { addDog, newName, tooLong: newName !== null && newName.length > MAX_NAME_LENGTH };
+}
+
+export function needsChange(plan) {
+  return plan.addDog || (plan.newName !== null && !plan.tooLong);
 }
 
 export function rangeToggle(ids, selected, anchorIdx, clickIdx, value) {
@@ -80,7 +110,7 @@ export function messageFor(err) {
     case 'notJson':
       return 'Your Garmin session has expired. Reload the page, log in, and run again.';
     case 'rateLimit':
-      return 'Garmin is limiting requests. Wait a few minutes and run again; activities that already have the dog are skipped.';
+      return 'Garmin is limiting requests. Wait a few minutes and run again; activities already changed are skipped.';
     case 'http':
       return `Garmin returned an error (HTTP ${err.status}).`;
     default:
@@ -100,4 +130,38 @@ export function pickDogs(listed, rows) {
     });
   }
   return fallbackDogs(rows);
+}
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+export function applyLabel(dogName, renaming, n) {
+  if (dogName && renaming) return `Add ${dogName} + rename ${n}`;
+  if (renaming) return `Rename ${n}`;
+  if (dogName) return `Add ${dogName} to ${n}`;
+  return 'Add dog';
+}
+
+export function confirmLines(renames, dogName) {
+  const lines = renames.length
+    ? [`${plural(renames.length, 'activity', 'activities')} will be renamed, e.g.:`, ...renames.slice(0, 3).map((r) => `${r.oldName} → ${r.newName}`)]
+    : ['None of the ticked names would change.'];
+  if (dogName) lines.push(`${dogName} will be added where missing.`);
+  return lines;
+}
+
+export function runSummary(res) {
+  const parts = [`${res.changed.length} changed`, `${res.skipped.length} needed nothing`];
+  if (res.tooLong.length) parts.push(`${res.tooLong.length} too long`);
+  if (res.stale.length) parts.push(`${res.stale.length} changed since preview`);
+  return `${res.stopped ? 'Stopped' : 'Done'}: ${parts.join(', ')}.`;
+}
+
+export function undoSummary(res, dogName) {
+  const dogs = res.reverted.filter((r) => r.dogRemoved).length;
+  const names = res.reverted.filter((r) => r.nameRestored).length;
+  const parts = [];
+  if (dogs) parts.push(`${dogName} removed from ${dogs}`);
+  if (names) parts.push(`${plural(names, 'name', 'names')} restored`);
+  if (res.leftAlone.length) parts.push(`${plural(res.leftAlone.length, 'name', 'names')} changed since and left alone`);
+  return `Undone: ${parts.length ? parts.join(', ') : 'nothing needed changing'}.`;
 }

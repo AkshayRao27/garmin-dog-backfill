@@ -22,10 +22,10 @@ function fakeFetch(responses) {
   return { fetch, calls };
 }
 
-test('setDogs sends exactly the measured request', async () => {
-  const { fetch, calls } = fakeFetch([{ status: 204 }, { status: 204 }]);
+test('updateActivity sends exactly the measured request', async () => {
+  const { fetch, calls } = fakeFetch([{ status: 204 }, { status: 204 }, { status: 204 }, { status: 204 }]);
   const api = createApi({ fetch, csrfToken: 'tok' });
-  await api.setDogs(42, [3, 7]);
+  await api.updateActivity(42, { dogProfileIds: [3, 7] });
   const [url, init] = calls[0];
   assert.equal(url, '/gc-api/activity-service/activity/42');
   assert.equal(init.method, 'POST');
@@ -39,15 +39,29 @@ test('setDogs sends exactly the measured request', async () => {
   assert.equal(init.credentials, 'same-origin');
   assert.deepEqual(JSON.parse(init.body), { activityId: 42, metadataDTO: { hasDog: true, dogProfileIds: [3, 7] } });
 
-  await api.setDogs(42, []);
+  await api.updateActivity(42, { dogProfileIds: [] });
   assert.deepEqual(JSON.parse(calls[1][1].body), { activityId: 42, metadataDTO: { hasDog: false, dogProfileIds: [] } });
+
+  await api.updateActivity(42, { activityName: 'Riverside Dog Walk' });
+  assert.deepEqual(JSON.parse(calls[2][1].body), { activityId: 42, activityName: 'Riverside Dog Walk' });
+
+  await api.updateActivity(42, { dogProfileIds: [7], activityName: 'Riverside Dog Walk' });
+  assert.deepEqual(JSON.parse(calls[3][1].body), { activityId: 42, activityName: 'Riverside Dog Walk', metadataDTO: { hasDog: true, dogProfileIds: [7] } });
+  assert.equal(calls.length, 4);
 });
 
-test('setDogs resolves on 204 and rejects ApiError kinds', async () => {
-  for (const [status, kind] of [[401, 'auth'], [403, 'auth'], [429, 'rateLimit'], [500, 'http']]) {
+test('updateActivity with no changes rejects without a request', async () => {
+  const { fetch, calls } = fakeFetch([]);
+  const api = createApi({ fetch, csrfToken: 'tok' });
+  await assert.rejects(api.updateActivity(42, {}));
+  assert.equal(calls.length, 0);
+});
+
+test('updateActivity resolves on 204 and rejects ApiError kinds', async () => {
+  for (const [status, kind] of [[400, 'http'], [401, 'auth'], [403, 'auth'], [429, 'rateLimit'], [500, 'http']]) {
     const { fetch } = fakeFetch([{ status, body: 'nope', contentType: 'text/plain' }]);
     const api = createApi({ fetch, csrfToken: 'tok' });
-    await assert.rejects(api.setDogs(1, [7]), (e) => e instanceof ApiError && e.kind === kind && e.status === status);
+    await assert.rejects(api.updateActivity(1, { dogProfileIds: [7] }), (e) => e instanceof ApiError && e.kind === kind && e.status === status);
   }
 });
 
@@ -87,7 +101,7 @@ test('activity ids must be positive safe integers', async () => {
   const api = createApi({ fetch, csrfToken: 'tok' });
   for (const bad of ['1/../../x', 0, -5, 1.5, '42', NaN]) {
     await assert.rejects(api.getActivity(bad), (e) => e instanceof ApiError);
-    await assert.rejects(api.setDogs(bad, [7]), (e) => e instanceof ApiError);
+    await assert.rejects(api.updateActivity(bad, { dogProfileIds: [7] }), (e) => e instanceof ApiError);
   }
   assert.equal(calls.length, 0);
 });

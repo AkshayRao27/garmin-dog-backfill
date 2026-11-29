@@ -67,12 +67,14 @@ export function createApi({ fetch, csrfToken }) {
     },
 
     // A plain POST is refused (405); the web app tunnels PUT through this header.
-    async setDogs(id, dogProfileIds) {
-      await request(activityPath(id), {
-        method: 'POST',
-        headers: { 'X-HTTP-Method-Override': 'PUT' },
-        body: JSON.stringify({ activityId: id, metadataDTO: { hasDog: dogProfileIds.length > 0, dogProfileIds } }),
-      });
+    // Fields left out of the body are left alone, so dog and name can go in one request.
+    async updateActivity(id, { dogProfileIds, activityName } = {}) {
+      const path = activityPath(id);
+      const body = { activityId: id };
+      if (activityName !== undefined) body.activityName = activityName;
+      if (dogProfileIds !== undefined) body.metadataDTO = { hasDog: dogProfileIds.length > 0, dogProfileIds };
+      if (Object.keys(body).length === 1) throw new Error('Nothing to change on this activity.');
+      await request(path, { method: 'POST', headers: { 'X-HTTP-Method-Override': 'PUT' }, body: JSON.stringify(body) });
     },
 
     // Dog names live in the family profile service, not in animal-service.

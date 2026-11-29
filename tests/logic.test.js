@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   mergeDogs, removeDog, toRow, matches, rangeToggle, formatDistance, formatDuration,
   fallbackDogs, typeLabel, messageFor, pickDogs,
+  renamed, planRow, needsChange, MAX_NAME_LENGTH,
+  applyLabel, confirmLines, runSummary, undoSummary,
 } from '../src/logic.js';
 
 test('mergeDogs appends without duplicates and tolerates null', () => {
@@ -35,9 +37,9 @@ test('toRow handles a full row and a sparse manual activity', () => {
   });
 });
 
-test('matches: name, type, inclusive dates, skip', () => {
+test('matches: name, type, inclusive dates', () => {
   const row = toRow(FULL);
-  const any = { nameContains: '', type: '', from: '', to: '', skipDogId: null };
+  const any = { nameContains: '', type: '', from: '', to: '' };
   assert.equal(matches(row, any), true);
   assert.equal(matches(row, { ...any, nameContains: 'DOG' }), true);
   assert.equal(matches(row, { ...any, nameContains: 'run' }), false);
@@ -46,8 +48,6 @@ test('matches: name, type, inclusive dates, skip', () => {
   assert.equal(matches(row, { ...any, from: '2026-11-13', to: '2026-11-13' }), true);
   assert.equal(matches(row, { ...any, from: '2026-11-14' }), false);
   assert.equal(matches(row, { ...any, to: '2026-11-12' }), false);
-  assert.equal(matches(row, { ...any, skipDogId: 3 }), false);
-  assert.equal(matches(row, { ...any, skipDogId: 9 }), true);
 });
 
 test('rangeToggle sets an inclusive range in either direction', () => {
@@ -88,7 +88,7 @@ test('messageFor maps error kinds to plain advice', () => {
   assert.equal(messageFor({ kind: 'auth' }), expired);
   assert.equal(messageFor({ kind: 'notJson' }), expired);
   assert.equal(messageFor({ kind: 'rateLimit' }),
-    'Garmin is limiting requests. Wait a few minutes and run again; activities that already have the dog are skipped.');
+    'Garmin is limiting requests. Wait a few minutes and run again; activities already changed are skipped.');
   assert.equal(messageFor({ kind: 'http', status: 500 }), 'Garmin returned an error (HTTP 500).');
 });
 
@@ -106,4 +106,93 @@ test('pickDogs prefers listed dogs and falls back to dogs on activities', () => 
   assert.deepEqual(pickDogs([{ id: 3 }], rows), [{ id: 3, name: 'Dog 3', label: 'Dog 3' }]);
   assert.deepEqual(pickDogs([], rows), [{ id: 5, name: 'Dog 5', label: 'Dog 5 (on 2 activities)' }]);
   assert.deepEqual(pickDogs(null, []), []);
+});
+
+test('renamed: whole word, case-sensitive, every occurrence', () => {
+  assert.equal(renamed('Riverside Walk', 'Walk', 'Dog Walk'), 'Riverside Dog Walk');
+  assert.equal(renamed('Riverside Walking', 'Walk', 'Dog Walk'), 'Riverside Walking');
+  assert.equal(renamed('Walkway Walk', 'Walk', 'Dog Walk'), 'Walkway Dog Walk');
+  assert.equal(renamed('riverside walk', 'Walk', 'Dog Walk'), 'riverside walk');
+  assert.equal(renamed('Walk to Walk', 'Walk', 'Hike'), 'Hike to Hike');
+});
+
+test('renamed: idempotent when replace contains find', () => {
+  assert.equal(renamed('Riverside Dog Walk', 'Walk', 'Dog Walk'), 'Riverside Dog Walk');
+  const once = renamed('Lakeside Walk', 'Walk', 'Dog Walk');
+  assert.equal(renamed(once, 'Walk', 'Dog Walk'), once);
+});
+
+test('renamed: non-ASCII word boundaries', () => {
+  assert.equal(renamed('Château Walk', 'Walk', 'Dog Walk'), 'Château Dog Walk');
+  assert.equal(renamed('ÄWalk', 'Walk', 'Dog Walk'), 'ÄWalk');
+  assert.equal(renamed('Café Walk', 'Café', 'Bistro'), 'Bistro Walk');
+});
+
+test('renamed: literal text, spaces tidied, empty result refused, empty find is off', () => {
+  assert.equal(renamed('A (Walk)', '(Walk)', '$1 x'), 'A $1 x');
+  assert.equal(renamed('a.b c', 'a.b', 'z'), 'z c');
+  assert.equal(renamed('axb c', 'a.b', 'z'), 'axb c');
+  assert.equal(renamed('Riverside Walk Loop', 'Walk', ''), 'Riverside Loop');
+  assert.equal(renamed('Walk', 'Walk', ''), 'Walk');
+  assert.equal(renamed('Riverside  Run', 'Walk', 'x'), 'Riverside  Run');
+  assert.equal(renamed('Riverside Walk', '', 'x'), 'Riverside Walk');
+  assert.equal(renamed('', 'Walk', 'x'), '');
+});
+
+test('planRow and needsChange', () => {
+  const row = { name: 'Riverside Walk', dogIds: [7] };
+  assert.deepEqual(planRow(row, { dogId: 7, find: 'Walk', replace: 'Dog Walk' }), { addDog: false, newName: 'Riverside Dog Walk', tooLong: false });
+  assert.deepEqual(planRow(row, { dogId: 8, find: '', replace: '' }), { addDog: true, newName: null, tooLong: false });
+  assert.deepEqual(planRow(row, { dogId: null, find: 'Run', replace: 'x' }), { addDog: false, newName: null, tooLong: false });
+  const long = planRow(row, { dogId: null, find: 'Walk', replace: 'x'.repeat(MAX_NAME_LENGTH) });
+  assert.equal(long.tooLong, true);
+  assert.equal(needsChange(long), false);
+  assert.equal(needsChange({ addDog: true, newName: null, tooLong: true }), true);
+});
+
+test('MAX_NAME_LENGTH is the measured Garmin limit, counted as String.length', () => {
+  assert.equal(MAX_NAME_LENGTH, 200);
+  assert.equal(planRow({ name: 'Walk', dogIds: [] }, { dogId: null, find: 'Walk', replace: 'x'.repeat(200) }).tooLong, false);
+  assert.equal(planRow({ name: 'Walk', dogIds: [] }, { dogId: null, find: 'Walk', replace: 'x'.repeat(199) + '🐕' }).tooLong, true);
+});
+
+test('applyLabel names what the run will do', () => {
+  assert.equal(applyLabel('Biscuit', true, 73), 'Add Biscuit + rename 73');
+  assert.equal(applyLabel(null, true, 73), 'Rename 73');
+  assert.equal(applyLabel('Biscuit', false, 73), 'Add Biscuit to 73');
+  assert.equal(applyLabel(null, false, 73), 'Add dog');
+});
+
+test('confirmLines: count, up to three samples, dog line', () => {
+  const r = (n) => Array.from({ length: n }, (_, i) => ({ oldName: `P${i} Walk`, newName: `P${i} Dog Walk` }));
+  assert.deepEqual(confirmLines(r(5), 'Biscuit'), [
+    '5 activities will be renamed, e.g.:', 'P0 Walk → P0 Dog Walk', 'P1 Walk → P1 Dog Walk', 'P2 Walk → P2 Dog Walk',
+    'Biscuit will be added where missing.']);
+  assert.deepEqual(confirmLines(r(1), null), ['1 activity will be renamed, e.g.:', 'P0 Walk → P0 Dog Walk']);
+  assert.deepEqual(confirmLines([], 'Biscuit'), ['None of the ticked names would change.', 'Biscuit will be added where missing.']);
+});
+
+test('runSummary counts and leaves out zero extras', () => {
+  const res = (o) => ({ changed: [], skipped: [], tooLong: [], stale: [], failed: null, stopped: false, ...o });
+  assert.equal(runSummary(res({ changed: Array(70), skipped: [1, 2, 3], tooLong: [4], stale: [5] })), 'Done: 70 changed, 3 needed nothing, 1 too long, 1 changed since preview.');
+  assert.equal(runSummary(res({ changed: Array(2) })), 'Done: 2 changed, 0 needed nothing.');
+  assert.equal(runSummary(res({ changed: Array(2), stopped: true })), 'Stopped: 2 changed, 0 needed nothing.');
+});
+
+test('undoSummary reports dogs, names and left-alone separately', () => {
+  const rev = (dog, name) => ({ id: 1, dogRemoved: dog, nameRestored: name });
+  const res = (o) => ({ reverted: [], leftAlone: [], skipped: [], failed: null, stopped: false, ...o });
+  assert.equal(undoSummary(res({ reverted: [rev(true, true), rev(true, false)], leftAlone: [2] }), 'Biscuit'),
+    'Undone: Biscuit removed from 2, 1 name restored, 1 name changed since and left alone.');
+  assert.equal(undoSummary(res({ reverted: [rev(false, true), rev(false, true)] }), null), 'Undone: 2 names restored.');
+  assert.equal(undoSummary(res({ reverted: [rev(true, false)] }), 'Biscuit'), 'Undone: Biscuit removed from 1.');
+  assert.equal(undoSummary(res({ skipped: [1] }), 'Biscuit'), 'Undone: nothing needed changing.');
+});
+
+test('renamed: stray spaces in the replacement keep a second run harmless', () => {
+  for (const replace of ['Dog Walk ', ' Dog Walk', 'Dog  Walk']) {
+    const once = renamed('Lakeside Walk', 'Walk', replace);
+    assert.equal(once, 'Lakeside Dog Walk', JSON.stringify(replace));
+    assert.equal(renamed(once, 'Walk', replace), once, JSON.stringify(replace));
+  }
 });

@@ -24,7 +24,7 @@ const header = `// ==UserScript==
 // @name         Garmin Connect: add a dog to past activities
 // @namespace    https://github.com/AkshayRao27/garmin-dog-backfill
 // @version      ${version}
-// @description  Add a dog to many past Garmin Connect activities at once.
+// @description  Add a dog to many past Garmin Connect activities at once, and rename them if you like.
 // @match        https://connect.garmin.com/*
 // @grant        none
 // @run-at       document-idle

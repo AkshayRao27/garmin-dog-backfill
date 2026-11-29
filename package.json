@@ -1,7 +1,7 @@
 {
   "name": "garmin-dog-backfill",
-  "version": "0.1.0",
-  "description": "Add a dog to many past Garmin Connect activities at once.",
+  "version": "0.2.0",
+  "description": "Add a dog to many past Garmin Connect activities at once, and rename them if you like.",
   "private": true,
   "type": "module",
   "license": "MIT",

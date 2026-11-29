@@ -1,8 +1,9 @@
 import {
   toRow, matches, rangeToggle, formatDistance, formatDuration, pickDogs, typeLabel, messageFor,
+  planRow, needsChange, applyLabel, confirmLines, runSummary, undoSummary,
 } from './logic.js';
 import { runBatch, undoBatch } from './batch.js';
-import { makeRecord, saveRecord, loadRecord, clearRecord, recordFilename } from './record.js';
+import { makeRecord, saveRecord, loadRecord, clearRecord, recordFilename, pruneRecord } from './record.js';
 
 const CSS = `
 :host { all: initial; }
@@ -30,16 +31,21 @@ button.link { background: none; border: 0; padding: 0 4px; color: var(--accent);
 button.close { background: none; border: 0; font-size: 20px; line-height: 1; padding: 0 4px; }
 .spacer { flex: 1; }
 .list { border: 1px solid var(--line); border-radius: 6px; max-height: 340px; overflow: auto; }
-.row { display: grid; grid-template-columns: 24px 92px minmax(0, 1fr) 130px 70px 62px minmax(0, 130px); gap: 8px; align-items: center;
+.row { display: grid; grid-template-columns: 24px 88px minmax(0, 1fr) 100px 62px 56px minmax(0, 100px); gap: 8px; align-items: center;
   padding: 4px 8px; border-bottom: 1px solid var(--line); cursor: default; }
 .row:nth-child(even) { background: var(--row); }
 .row:last-child { border-bottom: 0; }
 .row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .name { display: flex; flex-direction: column; }
+.row .next { color: var(--accent); }
+.row .next.bad { color: var(--bad); }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 .muted { color: var(--muted); }
 .status { min-height: 1.4em; }
 .status.bad { color: var(--bad); }
 .empty { padding: 16px; color: var(--muted); text-align: center; }
+.confirm { border: 1px solid var(--accent); border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+.confirm .line { margin-top: 6px; }
 `;
 
 function h(tag, props = {}, ...children) {
@@ -61,12 +67,15 @@ export function mountPanel({ api, storage }) {
   let activities = [];
   let dogs = [];
   let results = [];
+  let plans = new Map();
   let selected = new Set();
   let anchor = null;
   let stopRequested = false;
   let lastRecord = loadRecord(storage);
 
   const dogSelect = h('select', { onchange: () => { if (results.length) find(); updateApply(); } });
+  const findInput = h('input', { type: 'text', placeholder: 'e.g. Walk', size: 14, oninput: () => replan() });
+  const replaceInput = h('input', { type: 'text', placeholder: 'e.g. Dog Walk', size: 14, oninput: () => replan() });
   const nameInput = h('input', { type: 'text', placeholder: 'e.g. walk', size: 16 });
   const typeSelect = h('select');
   const fromInput = h('input', { type: 'date' });
@@ -75,8 +84,10 @@ export function mountPanel({ api, storage }) {
   const findBtn = h('button', { onclick: () => find() }, 'Find activities');
   const countEl = h('span', { className: 'muted' });
   const listEl = h('div', { className: 'list', hidden: true });
-  const applyBtn = h('button', { className: 'primary', disabled: true, onclick: () => apply() }, 'Add dog');
+  const applyBtn = h('button', { className: 'primary', disabled: true, onclick: () => onApply() }, 'Add dog');
   const stopBtn = h('button', { hidden: true, onclick: () => { stopRequested = true; stopBtn.disabled = true; } }, 'Stop');
+  const applyRow = h('div', { className: 'line' }, h('span', { className: 'spacer' }), applyBtn, stopBtn);
+  const confirmBox = h('div', { className: 'confirm', hidden: true });
   const statusEl = h('div', { className: 'status' });
   const undoBtn = h('button', { hidden: true, onclick: () => undo() });
   const downloadBtn = h('button', { hidden: true, onclick: () => download() }, 'Download record');
@@ -85,6 +96,7 @@ export function mountPanel({ api, storage }) {
 
   const form = h('fieldset', {},
     h('div', { className: 'line' }, h('label', {}, 'Dog:', dogSelect)),
+    h('div', { className: 'line' }, h('label', {}, 'Rename: replace', findInput), h('label', {}, 'with', replaceInput)),
     h('div', { className: 'line' },
       h('label', {}, 'Name contains:', nameInput),
       h('label', {}, 'Type:', typeSelect)),
@@ -92,7 +104,7 @@ export function mountPanel({ api, storage }) {
       h('label', {}, 'From:', fromInput),
       h('label', {}, 'To:', toInput)),
     h('div', { className: 'line' },
-      h('label', {}, skipBox, 'Skip activities that already have this dog'),
+      h('label', {}, skipBox, 'Skip activities that need no change'),
       h('span', { className: 'spacer' }), findBtn),
     resultBar, listEl);
 
@@ -101,7 +113,8 @@ export function mountPanel({ api, storage }) {
       h('button', { className: 'close', title: 'Close', onclick: () => { panel.hidden = true; } }, '×')),
     h('div', { className: 'body' },
       form,
-      h('div', { className: 'line' }, h('span', { className: 'spacer' }), applyBtn, stopBtn),
+      applyRow,
+      confirmBox,
       statusEl,
       h('div', { className: 'line' }, undoBtn, downloadBtn)));
   root.append(panel);
@@ -109,6 +122,10 @@ export function mountPanel({ api, storage }) {
 
   const status = (text, bad = false) => { statusEl.textContent = text; statusEl.classList.toggle('bad', bad); };
   const currentDog = () => dogs.find((d) => String(d.id) === dogSelect.value) || null;
+  // Surrounding spaces in the search text would only make whole-word matching confusing.
+  const action = () => ({ dogId: currentDog()?.id ?? null, find: findInput.value.trim(), replace: replaceInput.value });
+  const renaming = () => action().find !== '';
+  const tickable = (id) => !plans.get(id)?.tooLong;
 
   function setBusy(busy) {
     form.disabled = busy;
@@ -128,11 +145,27 @@ export function mountPanel({ api, storage }) {
     }
   }
 
+  function hideConfirm() {
+    confirmBox.hidden = true;
+    applyRow.hidden = false;
+  }
+
   function updateApply() {
+    hideConfirm();
     const dog = currentDog();
     const n = selected.size;
-    applyBtn.textContent = dog ? `Add ${dog.name} to ${n}` : 'Add dog';
-    applyBtn.disabled = !dog || n === 0;
+    applyBtn.textContent = applyLabel(dog ? dog.name : null, renaming(), n);
+    applyBtn.disabled = (!dog && !renaming()) || n === 0;
+  }
+
+  // The new name goes on its own line so the preview isn't cut off in the narrow column.
+  function nameCell(r) {
+    const plan = plans.get(r.id);
+    const name = r.name || '(untitled)';
+    const next = plan?.tooLong ? 'too long to rename' : plan?.newName ? `→ ${plan.newName}` : null;
+    if (!next) return h('span', { title: name }, name);
+    return h('span', { className: 'name', title: `${name}\n${next}` },
+      h('span', {}, name), h('span', { className: plan.tooLong ? 'next bad' : 'next' }, next));
   }
 
   function renderList() {
@@ -145,10 +178,10 @@ export function mountPanel({ api, storage }) {
     }
     const ids = results.map((r) => r.id);
     results.forEach((r, idx) => {
-      const box = h('input', { type: 'checkbox', checked: selected.has(r.id) });
+      const box = h('input', { type: 'checkbox', checked: selected.has(r.id), disabled: !tickable(r.id) });
       box.addEventListener('click', (ev) => {
         if (ev.shiftKey && anchor !== null) {
-          selected = rangeToggle(ids, selected, anchor, idx, box.checked);
+          selected = new Set([...rangeToggle(ids, selected, anchor, idx, box.checked)].filter(tickable));
           for (const [i, el] of [...listEl.querySelectorAll('input')].entries()) el.checked = selected.has(ids[i]);
         } else if (box.checked) selected.add(r.id);
         else selected.delete(r.id);
@@ -158,7 +191,7 @@ export function mountPanel({ api, storage }) {
       listEl.append(h('label', { className: 'row' },
         box,
         h('span', {}, r.date),
-        h('span', { title: r.name }, r.name || '(untitled)'),
+        nameCell(r),
         h('span', {}, typeLabel(r.type)),
         h('span', { className: 'num' }, formatDistance(r.distanceKm)),
         h('span', { className: 'num' }, formatDuration(r.durationSec)),
@@ -168,38 +201,73 @@ export function mountPanel({ api, storage }) {
   }
 
   function setAll(value) {
-    selected = value ? new Set(results.map((r) => r.id)) : new Set();
-    for (const el of listEl.querySelectorAll('input')) el.checked = value;
+    selected = value ? new Set(results.map((r) => r.id).filter(tickable)) : new Set();
+    for (const [i, el] of [...listEl.querySelectorAll('input')].entries()) el.checked = selected.has(results[i].id);
     updateApply();
   }
 
+  function planAll() {
+    const act = action();
+    plans = new Map(results.map((r) => [r.id, planRow(r, act)]));
+  }
+
   function find() {
-    const dog = currentDog();
-    const filters = {
-      nameContains: nameInput.value.trim(),
-      type: typeSelect.value,
-      from: fromInput.value,
-      to: toInput.value,
-      skipDogId: skipBox.checked && dog ? dog.id : null,
-    };
-    results = activities.filter((r) => matches(r, filters));
-    selected = new Set(results.map((r) => r.id));
+    const act = action();
+    const filters = { nameContains: nameInput.value.trim(), type: typeSelect.value, from: fromInput.value, to: toInput.value };
+    // Too-long rows stay listed (and can't be ticked) so the user sees why they won't change.
+    const wanted = (p) => needsChange(p) || p.tooLong;
+    results = activities.filter((r) => matches(r, filters) && (!skipBox.checked || wanted(planRow(r, act))));
+    planAll();
+    selected = new Set(results.map((r) => r.id).filter(tickable));
     anchor = null;
     renderList();
   }
 
-  function setDogOn(ids, dogId, present) {
-    const set = new Set(ids);
-    for (const r of activities) {
-      if (!set.has(r.id)) continue;
-      r.dogIds = present ? [...new Set([...r.dogIds, dogId])] : r.dogIds.filter((d) => d !== dogId);
+  // Editing the rename keeps the user's ticks; only rows that became too long are unticked.
+  function replan() {
+    if (listEl.hidden) {
+      updateApply();
+      return;
+    }
+    planAll();
+    selected = new Set([...selected].filter(tickable));
+    renderList();
+  }
+
+  function applyEntries(entries) {
+    const byId = new Map(activities.map((r) => [r.id, r]));
+    for (const { row, dogId, addDog, name } of entries) {
+      const r = byId.get(row);
+      if (!r) continue;
+      if (dogId != null) r.dogIds = addDog ? [...new Set([...r.dogIds, dogId])] : r.dogIds.filter((d) => d !== dogId);
+      if (name !== undefined) r.name = name;
     }
   }
 
-  async function apply() {
+  function onApply() {
+    if (!renaming()) {
+      run();
+      return;
+    }
     const dog = currentDog();
-    const rows = results.filter((r) => selected.has(r.id));
-    if (!dog || !rows.length) return;
+    const renames = results.filter((r) => selected.has(r.id))
+      .map((r) => ({ oldName: r.name, newName: plans.get(r.id)?.newName }))
+      .filter((x) => x.newName);
+    confirmBox.replaceChildren(
+      ...confirmLines(renames, dog ? dog.name : null).map((t) => h('div', {}, t)),
+      h('div', { className: 'line' }, h('span', { className: 'spacer' }),
+        h('button', { onclick: () => hideConfirm() }, 'Back'),
+        h('button', { className: 'primary', onclick: () => { hideConfirm(); run(); } }, 'Confirm')));
+    applyRow.hidden = true;
+    confirmBox.hidden = false;
+  }
+
+  async function run() {
+    const dog = currentDog();
+    const act = action();
+    const rename = act.find ? { find: act.find, replace: act.replace } : null;
+    const rows = results.filter((r) => selected.has(r.id)).map((r) => ({ ...r, previewName: plans.get(r.id)?.newName ?? null }));
+    if ((!dog && !rename) || !rows.length) return;
     const at = new Date().toISOString();
     const byId = new Map(rows.map((r) => [r.id, r]));
     stopRequested = false;
@@ -207,11 +275,11 @@ export function mountPanel({ api, storage }) {
     let res;
     try {
       res = await runBatch({
-        api, rows, dogId: dog.id, shouldStop: () => stopRequested,
-        onProgress: ({ done, total, row, added }) => {
+        api, rows, dogId: dog ? dog.id : null, rename, shouldStop: () => stopRequested,
+        onProgress: ({ done, total, row, changed }) => {
           status(`${done} / ${total} · ${row.name || '(untitled)'}`);
-          if (added.length && (!lastRecord || lastRecord.at !== at || lastRecord.activities.length !== added.length)) {
-            lastRecord = makeRecord({ at, dogId: dog.id, dogName: dog.name, activities: added.map((id) => byId.get(id)) });
+          if (changed.length && (!lastRecord || lastRecord.at !== at || lastRecord.activities.length !== changed.length)) {
+            lastRecord = makeRecord({ at, dogId: dog ? dog.id : null, dogName: dog ? dog.name : null, rename, changed, rows });
             saveRecord(storage, lastRecord);
           }
         },
@@ -223,15 +291,20 @@ export function mountPanel({ api, storage }) {
       setBusy(false);
       showRecordButtons();
     }
-    setDogOn(res.added, dog.id, true);
-    const tally = `${res.added.length} added, ${res.skipped.length} already had this dog.`;
+    applyEntries(res.changed.map((e) => ({ row: e.id, dogId: e.dogAdded ? dog.id : null, addDog: true, name: e.newName })));
+    // A write that was sent but didn't check out may still have landed, so undo should cover it.
+    if (res.failed?.entry) {
+      lastRecord = makeRecord({ at, dogId: dog ? dog.id : null, dogName: dog ? dog.name : null, rename, changed: [...res.changed, res.failed.entry], rows });
+      saveRecord(storage, lastRecord);
+      showRecordButtons();
+    }
     if (res.failed) {
       const r = byId.get(res.failed.id);
-      status(`Stopped at "${r.name || '(untitled)'}" (${r.date}): ${messageFor(res.failed.error)} ${res.added.length} added before that.`, true);
+      status(`Stopped at "${r.name || '(untitled)'}" (${r.date}): ${messageFor(res.failed.error)} ${res.changed.length} changed before that.`, true);
     } else {
-      status(res.stopped ? `Stopped: ${tally}` : `Done: ${tally}`);
+      status(runSummary(res));
     }
-    if (res.added.length) {
+    if (lastRecord && lastRecord.at === at) {
       undoBtn.textContent = 'Undo this batch';
       undoBtn.hidden = false;
       downloadBtn.hidden = false;
@@ -242,13 +315,12 @@ export function mountPanel({ api, storage }) {
   async function undo() {
     const rec = lastRecord;
     if (!rec) return;
-    const ids = rec.activities.map((a) => a.id);
     stopRequested = false;
     setBusy(true);
     let res;
     try {
       res = await undoBatch({
-        api, ids, dogId: rec.dogId, shouldStop: () => stopRequested,
+        api, entries: rec.activities, dogId: rec.dogId, shouldStop: () => stopRequested,
         onProgress: ({ done, total }) => status(`Undoing ${done} / ${total}`),
       });
     } catch (err) {
@@ -257,18 +329,17 @@ export function mountPanel({ api, storage }) {
     } finally {
       setBusy(false);
     }
-    setDogOn(res.added, rec.dogId, false);
-    if (res.failed || res.stopped) {
-      // Keep only what is still tagged, so a second undo finishes the job.
-      const left = new Set(res.added.concat(res.skipped));
-      lastRecord = { ...rec, activities: rec.activities.filter((a) => !left.has(a.id)) };
-      saveRecord(storage, lastRecord);
-      status(res.failed ? `Undo stopped: ${messageFor(res.failed.error)} ${res.added.length} reverted so far.` : `Undo stopped: ${res.added.length} reverted so far.`, !!res.failed);
-    } else {
-      lastRecord = null;
-      clearRecord(storage);
-      status(`Undone: removed ${rec.dogName} from ${res.added.length} ${res.added.length === 1 ? 'activity' : 'activities'}.`);
-    }
+    const byId = new Map(rec.activities.map((a) => [a.id, a]));
+    applyEntries(res.reverted.map((r) => ({
+      row: r.id, dogId: r.dogRemoved ? rec.dogId : null, addDog: false, name: r.nameRestored ? byId.get(r.id).oldName : undefined,
+    })));
+    // Keep only what the undo didn't get to, so a second undo finishes the job.
+    lastRecord = pruneRecord(rec, res);
+    if (lastRecord) saveRecord(storage, lastRecord);
+    else clearRecord(storage);
+    if (res.failed) status(`Undo stopped: ${messageFor(res.failed.error)} ${res.reverted.length} reverted so far.`, true);
+    else if (res.stopped) status(`Undo stopped: ${res.reverted.length} reverted so far.`);
+    else status(undoSummary(res, rec.dogName));
     showRecordButtons();
     if (results.length || !listEl.hidden) find();
   }
@@ -308,15 +379,11 @@ export function mountPanel({ api, storage }) {
     }
     dogs = pickDogs(listed, activities);
     setBusy(false);
-    if (!dogs.length) {
-      status('No dogs found. Add your dog to one activity in Garmin Connect first, then reopen this panel.', true);
-      form.disabled = true;
-      return;
-    }
-    dogSelect.replaceChildren(...dogs.map((d) => h('option', { value: String(d.id) }, d.label)));
+    dogSelect.replaceChildren(h('option', { value: '' }, 'No dog'), ...dogs.map((d) => h('option', { value: String(d.id) }, d.label)));
+    dogSelect.value = dogs.length ? String(dogs[0].id) : '';
     const types = [...new Set(activities.map((r) => r.type))].sort();
     typeSelect.replaceChildren(h('option', { value: '' }, 'Any'), ...types.map((t) => h('option', { value: t }, typeLabel(t))));
-    status(`${activities.length} activities loaded.`);
+    status(dogs.length ? `${activities.length} activities loaded.` : 'No dogs found; you can still rename activities.');
     showRecordButtons();
     updateApply();
   }

@@ -1,6 +1,6 @@
 # Garmin Dog Backfill
 
-**Add a dog to many past Garmin Connect activities at once.**
+**Add a dog to many past Garmin Connect activities at once, and rename them if you like.**
 
 **[Install it here](https://akshayrao27.github.io/garmin-dog-backfill/)**
 
@@ -12,6 +12,8 @@ In November 2026 Garmin Connect started letting you add a dog to activities. Upd
 
 So I had this script built. It runs locally in your browser on the Garmin Connect Tab. It lets you filter and pick activities you want your dog(s) added to, and then adds the dog to all of them in one go.
 
+After I shared it, someone asked for a way to rename their past walks in bulk as well, so the same panel can now do that too.
+
 ---
 
 ## 🚩 Please read this before you proceed
@@ -20,8 +22,8 @@ So I had this script built. It runs locally in your browser on the Garmin Connec
 
 What I can say:
 
-- I tested it against Garmin Connect on my own account: on a throwaway activity, and against a fake copy of the Garmin API with 150 activities. Only the dog fields and Garmin's own "last updated" time changed. Undo removed the dog again.
-- It only touches the dog list. Dogs already included in an activity aren't changed.
+- I tested it against Garmin Connect on my own account: on throwaway activities, and against a fake copy of the Garmin API with 150 activities. Only the dog fields, the name when renaming, and Garmin's own "last updated" time changed. Undo put them back.
+- It only touches the dog list and, if you ask it to, the name. Dogs already included in an activity aren't changed.
 - It reads each activity back after saving, and stops at the first problem.
 
 > [!WARNING]
@@ -44,19 +46,31 @@ If you already use [Tampermonkey](https://www.tampermonkey.net/) or [Violentmonk
 1. Set up your dog's profile in Garmin Connect if you haven't already.
 2. Open [connect.garmin.com/app/activities](https://connect.garmin.com/app/activities) and log in.
 3. Click the bookmark (or the button, with the userscript). A panel opens on top of the page and loads your activities.
-4. Select the dog you want to add. Then select the activities you want to add the dog to. You can narrow the activities list with **Name contains**, **Type**, **From** and **To**, then press **Find activities**. **Skip activities that already have this dog** is on by default.
+4. Select the dog you want to add, or **No dog** if you only want to rename. To rename, fill in **Rename: replace … with …** (see [Renaming](#renaming)). Then select the activities you want to change. You can narrow the activities list with **Name contains**, **Type**, **From** and **To**, then press **Find activities**. **Skip activities that need no change** is on by default.
 5. Untick anything you don't want. **All** and **None** tick everything or nothing, and shift-click ticks a range.
-6. Click **Add *dog* to *N***. It saves about one activity a second and shows its progress. **Stop** halts it after the current activity.
+6. Click the button. It reads **Add *dog* to *N***, **Rename *N*** or **Add *dog* + rename *N***. When you're renaming, it first shows a few sample renames: **Confirm** goes ahead, **Back** lets you change something. It saves about one activity a second and shows its progress. **Stop** halts it after the current activity.
+
+## Renaming
+
+Renaming is find and replace on the existing name. Replace `Walk` with `Dog Walk` and "Riverside Walk" becomes "Riverside Dog Walk", so the place name Garmin put there stays.
+
+- It matches whole words only, with the capitalisation you type. `Walk` won't touch "Walking", "Walkway" or "walk".
+- Running the same rename twice changes nothing the second time, so you won't end up with "Dog Dog Walk".
+- Each ticked activity shows its new name under the old one before anything is saved. Leave the replace box empty and nothing is renamed.
+- Garmin allows names of up to 200 characters. An activity whose new name would be longer is marked as too long and can't be ticked.
+- If you already added your dog with the tool, pick **No dog**, or keep your dog selected: activities that already have it keep their dog list as it is.
+
+For activities you record from now on, Garmin has its own setting: in Garmin Connect, open **Profile & Account → Account Settings → Display Preferences** and change **Activity Name** to **Location & Device Activity Name**.
 
 ## Undo and the record
 
-- **Undo this batch** removes the dog from the activities in the batch you just ran. Other dogs on those activities are left alone.
+- **Undo this batch** removes the dog from the activities in the batch you just ran and puts their old names back. Other dogs on those activities are left alone, and so is any name you've changed by hand since.
 - The record of the last batch is kept in your browser, on Garmin's own site. If you reload or close the tab, reopen the panel and use **Undo last batch** instead. Running a new batch replaces the record.
 - **Download record** saves the same list as a JSON file, if you want your own copy.
 
 ## What changes
 
-- The dog list on the activities you tick.
+- The dog list on the activities you tick, and their names if you rename them.
 - Garmin updates the activity's "last updated" time, and may mark it as edited, the same as when you edit it by hand.
 - After an undo, Garmin shows the activity as having no dog. Internally `hasDog` becomes `false` rather than missing.
 

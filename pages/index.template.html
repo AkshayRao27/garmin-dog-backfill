@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Garmin Dog Backfill</title>
-<meta name="description" content="Add a dog to many past Garmin Connect activities at once.">
+<meta name="description" content="Add a dog to many past Garmin Connect activities at once, and rename them if you like.">
 <style>
 :root { --bg: #fbfbfc; --fg: #1d1d1f; --muted: #5f5f66; --line: #dcdce1; --card: #fff; --accent: #0a6cff; --accent-fg: #fff; --code: #f1f1f4; }
 @media (prefers-color-scheme: dark) {
@@ -31,7 +31,7 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line);
 <body>
 <main>
 <h1>Add a dog to past Garmin Connect activities</h1>
-<p class="lede">Garmin Connect lets you add a dog to an activity, but only one activity at a time. This adds one of your dogs to as many past activities as you pick, in one go.</p>
+<p class="lede">Garmin Connect lets you add a dog to an activity, but only one activity at a time. This adds one of your dogs to as many past activities as you pick, in one go. It can rename them too, so "Riverside Walk" becomes "Riverside Dog Walk".</p>
 
 <div class="card">
   <a class="drag" href="{{BOOKMARKLET}}" onclick="event.preventDefault(); alert('Drag this button to your bookmarks bar instead of clicking it here.');">🐕 Add a dog</a>
@@ -43,8 +43,9 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line);
   <li>Set up your dog's profile in Garmin Connect first, if you haven't already.</li>
   <li>Open <a href="https://connect.garmin.com/app/activities">connect.garmin.com/app/activities</a> and log in.</li>
   <li>Click the <strong>🐕 Add a dog</strong> bookmark. A panel opens on top of the page.</li>
-  <li>Pick the dog, narrow the list with the filters (name, type, dates) or tick activities by hand. Shift-click ticks a range.</li>
-  <li>Click <strong>Add … to N</strong>. It saves about one activity a second and shows its progress.</li>
+  <li>Pick the dog, or <strong>No dog</strong> if you only want to rename. To rename, fill in <strong>Rename: replace … with …</strong>; it matches whole words, with the capitalisation you type, and each activity shows its new name before anything is saved.</li>
+  <li>Narrow the list with the filters (name, type, dates) or tick activities by hand. Shift-click ticks a range.</li>
+  <li>Click the button. When you're renaming, it first shows a few sample renames to confirm. It saves about one activity a second and shows its progress.</li>
 </ol>
 
 <h2>Prefer a userscript?</h2>
@@ -52,10 +53,10 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line);
 
 <h2>What it changes</h2>
 <ul>
-  <li>Only the dog list on the activities you tick. Dogs already on an activity stay there.</li>
+  <li>Only the dog list on the activities you tick, and their names if you rename them. Dogs already on an activity stay there.</li>
   <li>Garmin updates the activity's "last updated" time, and may mark it as edited, the same as when you edit it by hand.</li>
-  <li>After each save it reads the activity back to check the dog stuck, and stops at the first problem.</li>
-  <li><strong>Undo</strong> removes the dog from the activities in the last batch. The record of that batch is kept in your browser, so undo still works after a reload. <strong>Download record</strong> saves the list as a file.</li>
+  <li>After each save it reads the activity back to check the change stuck, and stops at the first problem.</li>
+  <li><strong>Undo</strong> removes the dog from the activities in the last batch and puts their old names back, unless you've renamed one by hand since. The record of that batch is kept in your browser, so undo still works after a reload. <strong>Download record</strong> saves the list as a file.</li>
 </ul>
 
 <h2>Privacy</h2>
