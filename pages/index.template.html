@@ -25,6 +25,10 @@ ol, ul { padding-left: 22px; }
 li { margin: 4px 0; }
 a { color: var(--accent); }
 code { background: var(--code); padding: 1px 5px; border-radius: 4px; font-size: 0.92em; }
+.tips { display: flex; flex-wrap: wrap; gap: 10px; }
+.tip { display: inline-block; padding: 8px 16px; border-radius: 6px; font-weight: 700; font-size: 14px; letter-spacing: 0.03em; text-transform: uppercase; text-decoration: none; }
+.tip.kofi { background: #ff5e5b; color: #fff; }
+.tip.bmc { background: #ffdd00; color: #000; }
 footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
 </style>
 </head>
@@ -37,6 +41,10 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line);
   <a class="drag" href="{{BOOKMARKLET}}" onclick="event.preventDefault(); alert('Drag this button to your bookmarks bar instead of clicking it here.');">🐕 Add a dog</a>
   <p class="hint">Drag the button to your browser's bookmarks bar. If the bar is hidden, press Ctrl+Shift+B (⌘+Shift+B on a Mac).</p>
 </div>
+
+<h2>Say thanks</h2>
+<p>If it saved you an evening of clicking, you can buy me a coffee. Entirely optional.</p>
+<p class="tips"><a class="tip kofi" href="https://ko-fi.com/akshay27">☕ Ko-fi</a> <a class="tip bmc" href="https://buymeacoffee.com/akshay27">☕ Buy Me a Coffee</a></p>
 
 <h2>How to use it</h2>
 <ol>
@@ -65,9 +73,6 @@ footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line);
 <h2>Small print</h2>
 <p>This is an unofficial tool, not made or endorsed by Garmin. It uses the same internal endpoints as the Garmin Connect website, which are undocumented and can change without notice. If Garmin changes them, it will stop with an error rather than guess.</p>
 <p>If clicking the bookmark ever stops doing anything, Garmin may have tightened its page security, which can block bookmarklets. The userscript should still work.</p>
-
-<h2>Say thanks</h2>
-<p>If it saved you an evening of clicking, you can buy me a coffee on <a href="https://ko-fi.com/akshay27">Ko-fi</a> or <a href="https://buymeacoffee.com/akshay27">Buy Me a Coffee</a>. Entirely optional.</p>
 
 <footer>
   Version {{VERSION}} · <a href="https://github.com/AkshayRao27/garmin-dog-backfill">Source on GitHub</a> · MIT licence<br>
